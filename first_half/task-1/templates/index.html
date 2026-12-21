@@ -1,0 +1,208 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent Reasoning Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>AI Agent Dashboard</h1>
+            <p>Monitor agent execution, review actions and track usage.</p>
+        </header>
+
+        <section class="panel">
+            <h2>Start an Agent</h2>
+            <textarea id="goal" placeholder="Enter your goal..."></textarea>
+            <button id="runButton" onclick="startAgent()">Run Agent</button>
+            <p id="message" role="status"></p>
+        </section>
+
+        <section class="panel">
+            <h2>Execution Status</h2>
+            <p><strong>Status:</strong> <span id="status">Not started</span></p>
+            <p><strong>Run ID:</strong> <span id="runId">-</span></p>
+        </section>
+
+        <section class="panel">
+            <h2>Live Timeline</h2>
+            <div id="timeline">
+                <p>No execution steps yet.</p>
+            </div>
+        </section>
+
+        <section class="panel" id="approvalPanel" hidden>
+            <h2>Pending Approval</h2>
+            <p id="approvalDescription"></p>
+            <button class="approve" onclick="reviewRun('approve')">Approve</button>
+            <button class="reject" onclick="reviewRun('reject')">Reject</button>
+        </section>
+
+        <section class="panel">
+            <h2>Final Result</h2>
+            <p id="finalAnswer">Waiting for agent execution.</p>
+            <p><strong>Total tokens:</strong> <span id="tokens">0</span></p>
+            <p><strong>Total cost:</strong> $<span id="cost">0.000000</span></p>
+        </section>
+    </div>
+
+    <script>
+        let currentRunId = null;
+        let polling = false;
+
+        function escapeHtml(value) {
+            return String(value ?? "").replace(/[&<>"']/g, character => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            })[character]);
+        }
+
+        async function startAgent() {
+            const goal = document.getElementById("goal").value.trim();
+            const message = document.getElementById("message");
+            const button = document.getElementById("runButton");
+
+            if (!goal) {
+                message.textContent = "Please enter a goal.";
+                return;
+            }
+
+            button.disabled = true;
+            message.textContent = "Starting agent...";
+            document.getElementById("timeline").innerHTML = "";
+            document.getElementById("approvalPanel").hidden = true;
+            document.getElementById("finalAnswer").textContent = "Waiting...";
+            document.getElementById("status").textContent = "Starting";
+            document.getElementById("tokens").textContent = "0";
+            document.getElementById("cost").textContent = "0.000000";
+
+            try {
+                const response = await fetch("/runs", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({goal})
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.detail || "Unable to start agent.");
+                }
+
+                currentRunId = data.run_id;
+                document.getElementById("runId").textContent = currentRunId;
+                message.textContent = data.message;
+                await pollRun();
+            } catch (error) {
+                message.textContent = error.message;
+                document.getElementById("status").textContent = "Blocked / Error";
+                document.getElementById("finalAnswer").textContent = error.message;
+                document.getElementById("runId").textContent = "-";
+                document.getElementById("tokens").textContent = "0";
+                document.getElementById("cost").textContent = "0.000000";
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function pollRun() {
+            if (!currentRunId || polling) return;
+            polling = true;
+
+            try {
+                while (true) {
+                    const response = await fetch(`/runs/${currentRunId}`);
+                    const run = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(run.detail || "Unable to get run status.");
+                    }
+
+                    renderRun(run);
+
+                    if (["completed", "rejected", "failed"].includes(run.status)
+                        || run.status === "pending_approval") {
+                        break;
+                    }
+
+                    await new Promise(resolve => setTimeout(resolve, 700));
+                }
+            } catch (error) {
+                document.getElementById("message").textContent = error.message;
+            } finally {
+                polling = false;
+            }
+        }
+
+        function renderRun(run) {
+            document.getElementById("status").textContent = run.status;
+            document.getElementById("tokens").textContent = run.total_tokens;
+            document.getElementById("cost").textContent =
+                Number(run.total_cost).toFixed(6);
+
+            const timeline = document.getElementById("timeline");
+            timeline.innerHTML = run.steps.map(step => `
+                <article class="step">
+                    <h3>Step ${step.step}: ${escapeHtml(step.tool)}</h3>
+                    <p><strong>Thought:</strong> ${escapeHtml(step.thought)}</p>
+                    <p><strong>Result:</strong> ${escapeHtml(step.result)}</p>
+                    <p><strong>Tokens:</strong> ${step.tokens}</p>
+                    <p><strong>Step status:</strong> ${escapeHtml(step.status)}</p>
+                </article>
+            `).join("");
+
+            const approvalPanel = document.getElementById("approvalPanel");
+            approvalPanel.hidden = run.status !== "pending_approval";
+
+            if (run.pending_action) {
+                document.getElementById("approvalDescription").textContent =
+                    run.pending_action.description;
+            }
+
+            if (run.final_answer) {
+                document.getElementById("finalAnswer").textContent =
+                    run.final_answer;
+            } else if (run.error) {
+                document.getElementById("finalAnswer").textContent = run.error;
+            }
+        }
+
+        async function reviewRun(decision) {
+            if (!currentRunId) return;
+
+            const message = document.getElementById("message");
+            const buttons = document.querySelectorAll("#approvalPanel button");
+            buttons.forEach(button => button.disabled = true);
+
+            try {
+                const response = await fetch(
+                    `/runs/${currentRunId}/${decision}`,
+                    {method: "POST"}
+                );
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.detail || "Approval action failed.");
+                }
+
+                message.textContent = data.message;
+                renderRun(data.run);
+
+                if (decision === "approve") {
+                    await pollRun();
+                }
+            } catch (error) {
+                message.textContent = error.message;
+            } finally {
+                buttons.forEach(button => button.disabled = false);
+            }
+        }
+    </script>
+</body>
+</html>

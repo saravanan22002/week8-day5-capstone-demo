@@ -1,0 +1,121 @@
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+    color: #1e293b;
+}
+
+.container {
+    max-width: 950px;
+    margin: 30px auto;
+    padding: 20px;
+}
+
+header {
+    text-align: center;
+    margin-bottom: 25px;
+}
+
+header h1 {
+    color: #1d4ed8;
+}
+
+header p {
+    color: #64748b;
+}
+
+.panel {
+    background: white;
+    padding: 22px;
+    margin-bottom: 20px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+h2 {
+    margin-top: 0;
+    color: #334155;
+}
+
+textarea {
+    width: 100%;
+    min-height: 90px;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 15px;
+    resize: vertical;
+    margin-bottom: 12px;
+}
+
+button {
+    padding: 11px 20px;
+    border: none;
+    border-radius: 7px;
+    background: #2563eb;
+    color: white;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.approve {
+    background: #16a34a;
+    margin-right: 8px;
+}
+
+.reject {
+    background: #dc2626;
+}
+
+#message {
+    color: #dc2626;
+    font-weight: bold;
+}
+
+#status {
+    font-weight: bold;
+    color: #2563eb;
+}
+
+.step {
+    border-left: 4px solid #2563eb;
+    background: #f8fafc;
+    padding: 12px 16px;
+    margin: 12px 0;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+}
+
+.step h3 {
+    margin-top: 0;
+    color: #1d4ed8;
+}
+
+#approvalPanel {
+    border: 2px solid #f59e0b;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 600px) {
+    .container {
+        padding: 12px;
+        margin: 10px auto;
+    }
+
+    .panel {
+        padding: 16px;
+    }
+}
